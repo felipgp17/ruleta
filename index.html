@@ -64,20 +64,21 @@ footer{text-align:center;font-size:13px;opacity:.75;padding:4px 16px 24px}
 
   <aside class="card">
     <h2>Participantes</h2>
-    <p>Escribe un nombre por línea y elige cuántos puestos se sortean.</p>
+    <p>Escribe un nombre por línea y elige cuántos nombres van a salir.</p>
     <label class="lbl" for="names">Nombres</label>
     <textarea id="names" spellcheck="false"></textarea>
     <div class="cnt" id="cnt"></div>
-    <label class="lbl" for="slots">¿Cuántos puestos?</label>
+    <label class="lbl" for="slots">¿Cuántos nombres deben salir?</label>
     <div class="num">
-      <button class="b2" id="minus" aria-label="Menos puestos">−</button>
+      <button class="b2" id="minus" aria-label="Menos">−</button>
       <input type="number" id="slots" min="1" value="3" inputmode="numeric">
-      <button class="b2" id="plus" aria-label="Más puestos">+</button>
+      <button class="b2" id="plus" aria-label="Más">+</button>
     </div>
     <div class="row">
       <button class="b1" id="load">Cargar en la ruleta</button>
       <button class="b2" id="reset">Reiniciar sorteo</button>
     </div>
+    <label class="lbl">Resultados</label>
     <ol class="places" id="places"></ol>
   </aside>
 </div>
@@ -86,8 +87,9 @@ footer{text-align:center;font-size:13px;opacity:.75;padding:4px 16px 24px}
 <div class="ov hidden" id="ov">
   <section class="card" role="dialog" aria-modal="true" aria-labelledby="ot">
     <h2 id="ot">Orden</h2>
-    <p>Un nombre por línea, en el orden en que deben salir (1° puesto arriba). Solo cuentan los que también estén en la lista de participantes. Después de estos, sale al azar.</p>
+    <p>Un nombre por línea, en el orden en que deben salir (el primero arriba). Solo cuentan los que también estén en la lista de participantes. Después de estos, sale al azar.</p>
     <textarea id="order" spellcheck="false"></textarea>
+    <label class="ck"><input type="checkbox" id="practice" checked> El primer giro es de prueba (no cuenta ni muestra nada)</label>
     <label class="ck"><input type="checkbox" id="shuffle" checked> Mezclar los nombres en la rueda</label>
     <div class="row">
       <button class="b1" id="save">Guardar</button>
@@ -101,7 +103,7 @@ footer{text-align:center;font-size:13px;opacity:.75;padding:4px 16px 24px}
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
 const COLORS=['#ff595e','#ffca3a','#1982c4','#8ac926','#ff924c','#2ec4b6','#f15bb5','#3a86ff'];
-let people=[],wheel=[],queue=[],results=[],slots=3,rot=0,spinning=false;
+let people=[],wheel=[],queue=[],results=[],slots=3,rot=0,spinning=false,practiceDone=false;
 
 const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -116,12 +118,12 @@ function load(){
   // orden secreto: solo los que estén entre los participantes
   const byNorm=new Map(people.map(p=>[norm(p),p]));
   queue=[...new Set(lines($('order').value).map(n=>byNorm.get(norm(n))).filter(Boolean))];
-  results=[];rot=0;$('res').textContent='';
+  results=[];rot=0;practiceDone=false;$('res').textContent='';
   save();renderPlaces();draw();updateBtn();
 }
 function save(){
   store('rl-names',$('names').value);store('rl-order',$('order').value);
-  store('rl-slots',$('slots').value);store('rl-shuffle',$('shuffle').checked?'1':'0');
+  store('rl-slots',$('slots').value);store('rl-shuffle',$('shuffle').checked?'1':'0');store('rl-practice',$('practice').checked?'1':'0');
 }
 function count(){const n=lines($('names').value).length;$('cnt').textContent=n===1?'1 nombre':n+' nombres'}
 function updateBtn(){
@@ -133,8 +135,8 @@ function renderPlaces(){
   const ol=$('places');ol.innerHTML='';
   for(let i=0;i<slots;i++){
     const li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('span');
-    b.textContent=(i+1)+'°';
-    if(results[i])s.textContent=results[i];else{s.textContent='Por sortear';s.className='wait'}
+    b.textContent=(i+1)+'.';
+    if(results[i])s.textContent=results[i];else{s.textContent='—';s.className='wait'}
     li.append(b,s);ol.appendChild(li);
   }
 }
@@ -168,9 +170,10 @@ function draw(){
 
 function spin(){
   if(spinning||!wheel.length||results.length>=slots)return;
-  let winner=queue.find(q=>wheel.includes(q));
+  const fake=$('practice').checked&&!practiceDone;
+  let winner=fake?null:queue.find(q=>wheel.includes(q));
   let idx=winner?wheel.indexOf(winner):Math.floor(Math.random()*wheel.length);
-  winner=wheel[idx];
+  winner=fake?null:wheel[idx];
   const n=wheel.length,seg=2*Math.PI/n,TAU=2*Math.PI,f=.15+Math.random()*.7;
   const target=((-(idx+f)*seg)%TAU+TAU)%TAU,cur=((rot%TAU)+TAU)%TAU;
   let delta=target-cur;if(delta<0)delta+=TAU;
@@ -183,9 +186,11 @@ function spin(){
   requestAnimationFrame(step);
 }
 function done(winner){
-  spinning=false;results.push(winner);
+  spinning=false;
+  if(winner===null){practiceDone=true;updateBtn();return}
+  results.push(winner);
   const place=results.length;
-  $('res').innerHTML='';const sm=document.createElement('small');sm.textContent=place+'° puesto';
+  $('res').innerHTML='';const sm=document.createElement('small');sm.textContent='Salió ('+place+' de '+slots+'):';
   $('res').append(sm,document.createTextNode(winner));
   renderPlaces();updateBtn();
   setTimeout(()=>{const i=wheel.indexOf(winner);if(i>=0)wheel.splice(i,1);draw();updateBtn()},1400);
@@ -216,6 +221,7 @@ $('names').value=store('rl-names')||'Ana\nBruno\nCamila\nDiego\nElena\nFelipe';
 $('order').value=store('rl-order')||'';
 $('slots').value=store('rl-slots')||'3';
 $('shuffle').checked=store('rl-shuffle')!=='0';
+$('practice').checked=store('rl-practice')!=='0';
 count();
 const ro=new ResizeObserver(draw);ro.observe(cv);
 load();
